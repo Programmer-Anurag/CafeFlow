@@ -1,0 +1,346 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  OWNER
+}
+
+enum RequestSource {
+  ONLINE
+  WALK_IN
+}
+
+enum RequestStatus {
+  DRAFT
+  CREATED
+  UNDER_REVIEW
+  CORRECTION_REQUIRED
+  READY_FOR_APPLICATION
+  COMPLETED
+  CANCELLED
+}
+
+enum ApplicationStatus {
+  NOT_SUBMITTED
+  SUBMITTED
+  PROCESSING
+  APPROVED
+  REJECTED
+  CORRECTION_REQUIRED
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum FieldType {
+  TEXT
+  TEXTAREA
+  NUMBER
+  DATE
+  SELECT
+  RADIO
+  CHECKBOX
+  PHONE
+  EMAIL
+}
+
+enum RequestDocumentType {
+  CUSTOMER_UPLOAD
+  FINAL_DOCUMENT
+}
+
+enum WhatsappBotStep {
+  IDLE
+  SELECT_SERVICE
+  ASK_FULL_NAME
+  COLLECT_FIELDS
+  COLLECT_DOCUMENTS
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  phone        String
+  passwordHash String   @map("password_hash")
+  role         UserRole @default(OWNER)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  createdVersions     ServiceVersion[]
+  createdApplications ApplicationRecord[]
+  auditLogs           RequestHistory[]
+
+  @@map("users")
+}
+
+model Customer {
+  id              String    @id @default(uuid())
+  fullName        String    @map("full_name")
+  phone           String
+  email           String?
+  phoneVerifiedAt DateTime? @map("phone_verified_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  requests ServiceRequest[]
+  sessions CustomerSession[]
+
+  // The same name + phone pair cannot be registered twice.
+  @@unique([fullName, phone])
+  @@index([phone])
+  @@map("customers")
+}
+
+model CustomerPhoneVerification {
+  id           String    @id @default(uuid())
+  phone        String
+  purpose      String    @default("AUTH")
+  otpHash      String    @map("otp_hash")
+  expiresAt    DateTime  @map("expires_at")
+  attemptCount Int       @default(0) @map("attempt_count")
+  consumedAt   DateTime? @map("consumed_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  @@index([phone, expiresAt])
+  @@map("customer_phone_verifications")
+}
+
+model CustomerSession {
+  id         String    @id @default(uuid())
+  customerId String    @map("customer_id")
+  tokenHash  String    @unique @map("token_hash")
+  expiresAt  DateTime  @map("expires_at")
+  revokedAt  DateTime? @map("revoked_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  customer Customer @relation(fields: [customerId],references: [id], onDelete: Cascade )
+
+  @@index([customerId])
+  @@map("customer_sessions")
+}
+
+model ServiceCategory {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  slug      String   @unique
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  services Service[]
+
+  @@map("service_categories")
+}
+
+model Service {
+  id          String   @id @default(uuid())
+  name        String
+  slug        String   @unique
+  categoryId  String   @map("category_id")
+  description String?
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  category ServiceCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  versions ServiceVersion[]
+
+  @@index([categoryId])
+  @@map("services")
+}
+
+model ServiceVersion {
+  id              String   @id @default(uuid())
+  serviceId       String   @map("service_id")
+  versionNumber   Int      @map("version_number")
+  isPublished     Boolean  @default(false) @map("is_published")
+  notes           String?
+  createdByUserId String?  @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  createdByUser User? @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  fields               ServiceField[]
+  documentRequirements DocumentRequirement[]
+  requests             ServiceRequest[]
+
+  @@unique([serviceId, versionNumber])
+  @@index([createdByUserId])
+  @@map("service_versions")
+}
+
+model ServiceField {
+  id               String    @id @default(uuid())
+  serviceVersionId String    @map("service_version_id")
+  fieldKey         String    @map("field_key")
+  label            String
+  fieldType        FieldType @map("field_type")
+  isRequired       Boolean   @default(true) @map("is_required")
+  options          Json?
+  validationRules  Json?     @map("validation_rules")
+  displayOrder     Int       @default(0) @map("display_order")
+
+  serviceVersion ServiceVersion @relation(fields: [serviceVersionId], references: [id], onDelete: Cascade)
+
+  @@unique([serviceVersionId, fieldKey])
+  @@index([serviceVersionId, displayOrder])
+  @@map("service_fields")
+}
+
+model DocumentRequirement {
+  id               String   @id @default(uuid())
+  serviceVersionId String   @map("service_version_id")
+  documentKey      String   @map("document_key")
+  label            String
+  description      String?
+  isRequired       Boolean  @default(true) @map("is_required")
+  allowedMimeTypes String[] @map("allowed_mime_types")
+  maxSizeBytes     Int      @default(5242880) @map("max_size_bytes")
+  maxFileCount     Int      @default(1) @map("max_file_count")
+
+  serviceVersion ServiceVersion @relation(fields: [serviceVersionId], references: [id], onDelete: Cascade)
+
+  requestDocuments RequestDocument[]
+
+  @@unique([serviceVersionId, documentKey])
+  @@map("document_requirements")
+}
+
+model ServiceRequest {
+  id               String        @id @default(uuid())
+  customerId       String        @map("customer_id")
+  serviceVersionId String        @map("service_version_id")
+  source           RequestSource @default(ONLINE)
+  requestStatus    RequestStatus @default(CREATED) @map("request_status")
+  notes            String?
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+
+  serviceVersion ServiceVersion @relation(fields: [serviceVersionId],references: [id],onDelete:Restrict)
+
+  fieldValues        RequestFieldValue[]
+  documents          RequestDocument[]
+  applicationRecords ApplicationRecord[]
+  history            RequestHistory[]
+
+  @@index([requestStatus, createdAt])
+  @@index([customerId])
+  @@index([serviceVersionId])
+  @@map("service_requests")
+}
+
+model RequestFieldValue {
+  id                 String   @id @default(uuid())
+  requestId          String   @map("request_id")
+  fieldKey           String   @map("field_key")
+  fieldLabelSnapshot String   @map("field_label_snapshot")
+  value              Json
+  createdAt          DateTime @default(now()) @map("created_at")
+
+  request ServiceRequest @relation( fields: [requestId],references: [id],onDelete: Cascade )
+
+  @@unique([requestId, fieldKey])
+  @@map("request_field_values")
+}
+
+model RequestDocument {
+  id                    String              @id @default(uuid())
+  requestId             String              @map("request_id")
+  documentRequirementId String?             @map("document_requirement_id")
+  documentType          RequestDocumentType @default(CUSTOMER_UPLOAD) @map("document_type")
+  documentNameSnapshot  String              @map("document_name_snapshot")
+  privateStorageKey     String              @map("private_storage_key")
+  originalFilename      String              @map("original_filename")
+  mimeType              String              @map("mime_type")
+  sizeBytes             Int                 @map("size_bytes")
+  verificationStatus    VerificationStatus  @default(PENDING) @map("verification_status")
+  rejectionReason       String?             @map("rejection_reason")
+  uploadedAt            DateTime            @default(now()) @map("uploaded_at")
+
+  request ServiceRequest @relation( fields: [requestId],references: [id],onDelete: Cascade  )
+
+  documentRequirement DocumentRequirement? @relation(fields: [documentRequirementId],references: [id], onDelete: SetNull  )
+
+  @@index([requestId])
+  @@index([documentRequirementId])
+  @@index([requestId, documentType])
+  @@map("request_documents")
+}
+
+model ApplicationRecord {
+  id                         String            @id @default(uuid())
+  requestId                  String            @map("request_id")
+  applicationReferenceNumber String?           @map("application_reference_number")
+  portalName                 String            @map("portal_name")
+  submittedAt                DateTime?         @map("submitted_at")
+  applicationStatus          ApplicationStatus @default(NOT_SUBMITTED) @map("application_status")
+  remarks                    String?
+  createdByUserId            String?           @map("created_by_user_id")
+  createdAt                  DateTime          @default(now()) @map("created_at")
+  updatedAt                  DateTime          @updatedAt @map("updated_at")
+
+  request ServiceRequest @relation(fields: [requestId],references: [id],onDelete :Cascade )
+
+  createdByUser User? @relation(fields: [createdByUserId],references: [id],onDelete :SetNull )
+
+  @@index([requestId])
+  @@index([applicationReferenceNumber])
+  @@index([createdByUserId])
+  @@map("application_records")
+}
+
+model RequestHistory {
+  id          String   @id @default(uuid())
+  requestId   String   @map("request_id")
+  actorUserId String?  @map("actor_user_id")
+  eventType   String   @map("event_type")
+  oldState    Json?    @map("old_state")
+  newState    Json?    @map("new_state")
+  note        String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  request ServiceRequest @relation(fields: [requestId],references: [id],onDelete: Cascade )
+
+  actorUser User? @relation(fields: [actorUserId],references: [id], onDelete: SetNull)
+
+  @@index([requestId, createdAt])
+  @@index([actorUserId])
+  @@map("request_history")
+}
+
+model WhatsappSession {
+  id                String          @id @default(uuid())
+  phone             String          @unique
+  step              WhatsappBotStep @default(IDLE)
+  serviceVersionId  String?         @map("service_version_id")
+  fullName          String?         @map("full_name")
+  collectedFields   Json            @default("{}") @map("collected_fields")
+  currentFieldIndex Int             @default(0) @map("current_field_index")
+  activeRequestId   String?         @map("active_request_id")
+  currentDocIndex   Int             @default(0) @map("current_doc_index")
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @updatedAt @map("updated_at")
+
+  @@map("whatsapp_sessions")
+}
