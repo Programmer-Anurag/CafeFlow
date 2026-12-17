@@ -73,14 +73,16 @@ router.post("/send-otp", async (req: Request, res: Response) => {
       },
     });
 
-    // In development mode, return devOtp to facilitate testing without SMS gateway
-    const isDev = process.env.NODE_ENV !== "production";
+    // Return devOtp in development or when SHOW_DEV_OTP=true (before SMS gateway is wired)
+    const shouldExposeDevOtp =
+      process.env.NODE_ENV !== "production" ||
+      process.env.SHOW_DEV_OTP === "true";
 
     return res.status(200).json({
       success: true,
       message: "OTP sent successfully to your mobile number.",
       expiresInSeconds: Math.floor(OTP_EXPIRY_MS / 1000),
-      ...(isDev ? { devOtp: otp } : {}),
+      ...(shouldExposeDevOtp ? { devOtp: otp } : {}),
     });
   } catch (error) {
     console.error("[Customer Auth] send-otp failed:", error);

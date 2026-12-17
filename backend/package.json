@@ -5,10 +5,12 @@
   "main": "index.js",
   "scripts": {
     "test": "tsx src/validators/__tests__/test-validator.ts && tsx src/validators/__tests__/test-customer-auth.ts && tsx src/validators/__tests__/test-request-validator.ts && tsx src/validators/__tests__/test-storage.ts && tsx src/validators/__tests__/test-owner.ts && tsx src/validators/__tests__/test-owner-service.ts && tsx src/validators/__tests__/test-whatsapp-bot.ts",
-    "seed": "prisma db seed",
+    "seed": "prisma db seed --config prisma7.config.ts",
+    "migrate:deploy": "prisma migrate deploy --config prisma7.config.ts",
     "dev": "npm run seed && tsx watch src/index.ts",
-    "build": "tsc",
-    "start": "node dist/index.js"
+    "build": "prisma generate --config prisma7.config.ts && tsc",
+    "start": "node dist/index.js",
+    "start:prod": "npx prisma migrate deploy --config prisma7.config.ts && node dist/index.js"
   },
   "keywords": [],
   "author": "",

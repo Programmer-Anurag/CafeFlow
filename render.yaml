@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: cafeflow-backend
+    runtime: node
+    rootDir: backend
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: cafeflow-db
+          property: connectionString
+      - key: OWNER_JWT_SECRET
+        generateValue: true
+      # Set to "false" once a live SMS gateway (MSG91/Twilio) is connected
+      - key: SHOW_DEV_OTP
+        value: "true"
+
+databases:
+  - name: cafeflow-db
+    plan: free
