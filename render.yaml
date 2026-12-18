@@ -19,6 +19,13 @@ services:
       # Set to "false" once a live SMS gateway (MSG91/Twilio) is connected
       - key: SHOW_DEV_OTP
         value: "true"
+      # Supabase Private Storage (create a private bucket named "private-documents")
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: private-documents
 
 databases:
   - name: cafeflow-db

@@ -7,6 +7,7 @@ import {
   CUSTOMER_EDITABLE_REQUEST_STATUSES,
   DocumentServiceError,
   saveRequestDocument,
+  sendStoredDocument,
 } from "../services/document.service.js";
 import {
   RequestDocumentType,
@@ -150,16 +151,7 @@ router.get(
         });
       }
 
-      if (!storageService.fileExists(doc.privateStorageKey)) {
-        return res.status(404).json({
-          success: false,
-          message: "Document file not found on storage.",
-        });
-      }
-
-      const filePath = storageService.getFilePath(doc.privateStorageKey);
-      res.setHeader("Content-Type", doc.mimeType);
-      return res.download(filePath, doc.originalFilename);
+      return await sendStoredDocument(res, doc);
     } catch (error) {
       console.error("[Document API] Download failed:", error);
       return res.status(500).json({

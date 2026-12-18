@@ -1,3 +1,5 @@
+import path from "node:path";
+import type { Response } from "express";
 import { prisma } from "../config/prisma.js";
 import { storageService } from "./storage.service.js";
 import {
@@ -99,7 +101,8 @@ export async function saveRequestDocument({
   const { privateStorageKey } = await storageService.saveBuffer(
     requestId,
     file.originalname,
-    file.buffer
+    file.buffer,
+    file.mimetype
   );
 
   try {
@@ -151,6 +154,37 @@ export async function saveRequestDocument({
     await storageService.deleteFile(privateStorageKey);
     throw error;
   }
+}
+
+export async function sendStoredDocument(
+  res: Response,
+  doc: {
+    privateStorageKey: string;
+    mimeType: string;
+    originalFilename: string;
+  }
+) {
+  const fileBuffer = await storageService.readBuffer(doc.privateStorageKey);
+  if (!fileBuffer) {
+    return res.status(404).json({
+      success: false,
+      message: "Document file not found on storage.",
+    });
+  }
+
+  const safeFilename = path
+    .basename(doc.originalFilename || "document")
+    .replace(/["\r\n]/g, "_");
+  const encodedFilename = encodeURIComponent(safeFilename);
+
+  res.setHeader("Content-Type", doc.mimeType || "application/octet-stream");
+  res.setHeader(
+    "Content-Disposition",
+    `attachment; filename="${safeFilename}"; filename*=UTF-8''${encodedFilename}`
+  );
+  res.setHeader("Content-Length", fileBuffer.length);
+  res.setHeader("Cache-Control", "private, no-store");
+  return res.status(200).send(fileBuffer);
 }
 
 export const CUSTOMER_EDITABLE_REQUEST_STATUSES: RequestStatus[] = [

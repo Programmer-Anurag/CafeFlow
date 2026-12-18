@@ -2,10 +2,10 @@ import { Router, Request, Response } from "express";
 import { prisma } from "../config/prisma.js";
 import { requireOwnerAuth } from "../middleware/owner-auth.middleware.js";
 import { upload } from "../middleware/upload.middleware.js";
-import { storageService } from "../services/storage.service.js";
 import {
   DocumentServiceError,
   saveRequestDocument,
+  sendStoredDocument,
 } from "../services/document.service.js";
 import {
   createApplicationRecordSchema,
@@ -677,16 +677,7 @@ router.get(
         });
       }
 
-      if (!storageService.fileExists(doc.privateStorageKey)) {
-        return res.status(404).json({
-          success: false,
-          message: "Document file not found on storage.",
-        });
-      }
-
-      const filePath = storageService.getFilePath(doc.privateStorageKey);
-      res.setHeader("Content-Type", doc.mimeType);
-      return res.download(filePath, doc.originalFilename);
+      return await sendStoredDocument(res, doc);
     } catch (error) {
       console.error("[Owner Requests] Document download failed:", error);
       return res.status(500).json({
